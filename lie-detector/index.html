@@ -15,6 +15,7 @@
 :root{color-scheme:light dark;--bg:light-dark(#e9eaec,#121418);--panel:light-dark(#ffffff,#1b1e24);--ink:light-dark(#121418,#eceef1);--mute:light-dark(#5b616b,#9aa1ab);--line:light-dark(#d5d8dd,#2b3038);--red:#e5484d;--blue:#4d7fd6;--amber:#d99a1e;--ok:#3d9a6b;--paper:#f8f8f6;--rule:#d7e0ee}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
 h1,h2,.big{font-family:"IBM Plex Sans Condensed",Inter,sans-serif}
 .band{padding:clamp(18px,3vw,40px) max(4vw,14px)}
@@ -85,6 +86,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
     </div>
     <div class="ctl">
       <button class="pri" id="cam" disabled>Start camera</button>
+      <button id="flip" hidden>Flip camera</button>
       <label class="btn" id="fileBtn">Use a video file<input type="file" id="file" accept="video/*"></label>
       <button id="cal" disabled>Run control questions</button>
     </div>
@@ -5180,14 +5182,20 @@ async function load(){
     status('Ready. Start the camera or load a video.');$('cam').disabled=false;
   }catch(e){status('Could not load face models: '+e.message)}
 }
-$('cam').onclick=async()=>{
+let facing='user';
+async function startCam(keep){
   try{
-    const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:640},height:{ideal:480}},audio:false});
-    if(src)URL.revokeObjectURL(src);src=null;vid.controls=false;vid.srcObject=s;mirror=true;await vid.play();begin();
+    if(vid.srcObject){vid.srcObject.getTracks().forEach(t=>t.stop());vid.srcObject=null}
+    const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:facing},width:{ideal:640},height:{ideal:480}},audio:false});
+    if(src)URL.revokeObjectURL(src);src=null;vid.removeAttribute('src');vid.controls=false;vid.srcObject=s;mirror=facing==='user';await vid.play();
+    $('flip').hidden=false;$('flip').textContent=facing==='user'?'Use back camera':'Use front camera';$('cam').textContent='Restart camera';
+    if(keep){[vid,ov].forEach(el=>el.classList.toggle('mirror',mirror));prevPose=null;openEAR=0}else begin();
   }catch(e){status(!window.isSecureContext||!navigator.mediaDevices?'Camera needs an https:// link. Opening the file from your phone storage won\'t allow it. Use the web link, or a video file.':e.name==='NotAllowedError'?'Camera permission was denied. Allow it in the browser\'s site settings and try again.':'Camera unavailable here. Use a video file instead.')}
-};
+}
+$('cam').onclick=()=>startCam(false);
+$('flip').onclick=()=>{facing=facing==='user'?'environment':'user';startCam(!!baseline)};
 $('file').onchange=e=>{const f=e.target.files[0];if(!f)return;if(vid.srcObject){vid.srcObject.getTracks().forEach(t=>t.stop());vid.srcObject=null}
-  if(src)URL.revokeObjectURL(src);src=URL.createObjectURL(f);vid.src=src;vid.controls=true;mirror=false;vid.play().catch(()=>{});begin()};
+  if(src)URL.revokeObjectURL(src);src=URL.createObjectURL(f);vid.src=src;vid.controls=true;mirror=false;$('flip').hidden=true;$('cam').textContent='Start camera';vid.play().catch(()=>{});begin()};
 function begin(){
   [vid,ov].forEach(el=>el.classList.toggle('mirror',mirror));$('empty').style.display='none';
   baseline=null;samples=[];hist=[];phase='idle';$('cal').disabled=false;$('mode').textContent='Not calibrated';
